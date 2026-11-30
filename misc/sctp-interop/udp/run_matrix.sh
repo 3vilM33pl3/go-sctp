@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SCTP-over-UDP (RFC 6951) interop matrix: Go <-> Go, rust-sctp, usrsctp.
 # Each peer runs the same echo protocol: 100 messages, stream i%5,
-# PPID 0x10000+i, message 50 is 200 KiB (64 KiB against rust-sctp, whose
-# engine caps messages at 64 KiB), then a graceful SHUTDOWN.
+# PPID 0x10000+i, message 50 is 200 KiB, then a graceful SHUTDOWN.
+# rust-sctp must be built from sctp-1.100 at or after rust-sctp#51.
 #
 # Environment:
 #   RUSTC    rust-sctp stage1 rustc (skip Rust when unset)
@@ -22,7 +22,6 @@ die() { echo "FAIL build: $*" >&2; exit 1; }
 have_rust=false have_usrsctp=false
 if [ -n "${RUSTC:-}" ]; then
 	"$RUSTC" -O --edition 2021 -o bin/matrix/rustecho rustecho/main.rs || die rustecho
-	BIG=1 "$RUSTC" -O --edition 2021 -o bin/matrix/rustecho64k rustecho/main.rs || die rustecho64k
 	have_rust=true
 fi
 if [ -n "${USRSCTP:-}" ]; then
@@ -49,9 +48,9 @@ pair a-go-go-encap "$B/goecho -mode server -addr 127.0.0.1:$p -lencap 31001" \
 	"$B/goecho -mode client -addr 127.0.0.1:$p -local 127.0.0.1:21100 -lencap 31100 -rencap 31001"
 if $have_rust; then
 	p=$((p + 1))
-	pair b-goserver-rustclient "$B/goecho -mode server -addr 127.0.0.1:$p -big 65536" "$B/rustecho64k client 127.0.0.1:$p"
+	pair b-goserver-rustclient "$B/goecho -mode server -addr 127.0.0.1:$p" "$B/rustecho client 127.0.0.1:$p"
 	p=$((p + 1))
-	pair b-rustserver-goclient "$B/rustecho64k server 127.0.0.1:$p" "$B/goecho -mode client -addr 127.0.0.1:$p -big 65536"
+	pair b-rustserver-goclient "$B/rustecho server 127.0.0.1:$p" "$B/goecho -mode client -addr 127.0.0.1:$p"
 fi
 if $have_usrsctp; then
 	p=$((p + 1))

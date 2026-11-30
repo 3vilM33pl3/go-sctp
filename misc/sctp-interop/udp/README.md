@@ -9,7 +9,7 @@ SHUTDOWN_COMPLETE.
 | Peer | Source | Notes |
 |---|---|---|
 | Go | `goecho/` | `-transport udp` (SCTPUDPOnly) or `native`; `-lencap`/`-rencap` set encapsulation ports |
-| rust-sctp | `rustecho/` | built with a rust-sctp stage1 `rustc`; `rustecho64k` uses a 64 KiB big message |
+| rust-sctp | `rustecho/` | built with a rust-sctp stage1 `rustc` from `sctp-1.100` at or after rust-sctp#51; `BIG=1` at build time uses a 64 KiB big message for older toolchains |
 | usrsctp | `usrsctpecho/` | `usrsctp_init(udp_port)` + `SCTP_REMOTE_UDP_ENCAPS_PORT` |
 | relay | `udprelay/` | UDP relay that logs every chunk and writes a pcap (for hosts where tcpdump needs root) |
 
@@ -26,20 +26,18 @@ PPIDs follow the kernel convention (raw memory, callers htonl) on Go, rust-sctp
 and the Linux kernel alike; usrsctp apps htonl explicitly. The echo protocol
 round-trips the value, so all peers agree.
 
-Known peer limitations (not Go bugs):
+Peer bugs found with this matrix, fixed in rust-sctp#51 (merged into
+`sctp-1.100` on 2026-11-30). Rust toolchains built before that still have them:
 
-- rust-sctp's engine (vendored sctp-proto) caps messages at 64 KiB. A larger
-  send fails with `ErrOutboundPacketTooLarge`; a larger incoming message is
-  black-holed (fragments past 64 KiB are never SACKed and no ABORT is sent).
-- rust-sctp reports `Shutdown` but no SHUTDOWN_COMP association change.
-- sctp-proto drops an INIT whose last parameter is 4 bytes long; Go now puts
-  Forward-TSN-Supported first for that reason.
-- rust-sctp's SHUTDOWN carries its own send-side cumulative ack point
-  (sctp-proto `association/mod.rs`, `ChunkShutdown { cumulative_tsn_ack:
-  self.cumulative_tsn_ack_point }`) instead of the cumulative TSN it received.
-  When that value is above the highest TSN Go sent, Go aborts with Protocol
-  Violation (RFC 9260 section 6.2), so `b-goserver-rustclient` fails about half
-  the time, depending on the random initial TSNs.
+- rust-sctp's SHUTDOWN carried its own send-side cumulative ack point instead
+  of the cumulative TSN it received, so Go aborted with Protocol Violation
+  (RFC 9260 section 6.2) and `b-goserver-rustclient` failed about half the time.
+- sctp-proto dropped an INIT whose last parameter is 4 bytes long. Go still puts
+  Forward-TSN-Supported first so older rust-sctp peers keep working.
+- rust-sctp's engine capped messages at 64 KiB and black-holed larger incoming
+  ones. It now accepts up to 2 MiB and sends ABORT (Out of Resource) above that.
+- rust-sctp reported `Shutdown` but no SHUTDOWN_COMP association change. Both
+  rustecho sides now require SHUTDOWN_COMP.
 
 ## FreeBSD
 

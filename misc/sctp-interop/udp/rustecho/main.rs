@@ -60,13 +60,6 @@ fn main() {
                 let r = s.recv_message(&mut buf).unwrap_or_else(|e| fail(format!("recv after {count}: {e}")));
                 if let Some(n) = r.receive.notification {
                     eprintln!("[rust-server] notification {n:?}");
-                    // rust-sctp's UDP engine reports Shutdown but no
-                    // SHUTDOWN_COMP association change: accept Shutdown.
-                    if let SctpNotification::Shutdown { .. } = n {
-                        std::thread::sleep(Duration::from_millis(500));
-                        eprintln!("[rust-server] PASS: echoed {count} messages ({bytes} bytes), peer shutdown (no SHUTDOWN_COMP event from rust-sctp)");
-                        return;
-                    }
                     if let SctpNotification::AssociationChange { state, .. } = n {
                         if state == 3 {
                             eprintln!("[rust-server] PASS: echoed {count} messages ({bytes} bytes), graceful shutdown complete");
@@ -138,7 +131,7 @@ fn main() {
                         eprintln!("[rust-client] notification {n:?}");
                         if let SctpNotification::AssociationChange { state: 3, .. } = n { break; }
                     }
-                    Ok(r) if r.len == 0 => { eprintln!("[rust-client] EOF after shutdown"); break; }
+                    Ok(r) if r.len == 0 => fail("EOF before SHUTDOWN_COMP".into()),
                     Ok(_) => fail("data after shutdown".into()),
                     Err(e) => fail(format!("waiting for shutdown: {e}")),
                 }
