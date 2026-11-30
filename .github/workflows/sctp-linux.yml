@@ -74,6 +74,24 @@ jobs:
           set -euxo pipefail
           GOROOT="$PWD" ./bin/go test net -run '^TestSCTP|TestParseNetworkSCTP|TestResolveSCTPAddrUnknownNetwork' -count=1 -v
 
+      - name: Run SCTP-over-UDP engine tests
+        shell: bash
+        run: |
+          set -euxo pipefail
+          GOROOT="$PWD" ./bin/go test internal/sctp -count=1
+
+      - name: Run SCTP-over-UDP interop matrix
+        shell: bash
+        env:
+          # Optional peers, set as repository variables when the runner has
+          # them: a rust-sctp stage1 rustc and a usrsctp checkout with a cmake
+          # build in $USRSCTP/build. Go <-> Go always runs.
+          RUSTC: ${{ vars.SCTP_INTEROP_RUSTC }}
+          USRSCTP: ${{ vars.SCTP_INTEROP_USRSCTP }}
+        run: |
+          set -euxo pipefail
+          ./misc/sctp-interop/udp/run_matrix.sh
+
       - name: Run Go/C++ interop matrix
         shell: bash
         run: |
@@ -85,5 +103,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sctp-interop-logs
-          path: misc/sctp-interop/logs/
+          path: |
+            misc/sctp-interop/logs/
+            misc/sctp-interop/udp/logs/
           if-no-files-found: ignore
